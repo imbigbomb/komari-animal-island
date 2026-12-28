@@ -1,0 +1,87 @@
+name: Build and release AnimalIsland
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [komari-theme.json, .github/workflows/release.yml]
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+concurrency:
+  group: animal-island-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: meta
+        run: |
+          version=$(jq -er .version komari-theme.json)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          test "$version" = "$(jq -r .version package.json)"
+          if [[ $GITHUB_REF_TYPE == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/test-latency.mjs
+      - run: npm run build
+      - name: Validate and package Komari theme
+        run: |
+          grep -Fq '<title>Komari Monitor</title>' dist/index.html
+          grep -Fq 'A simple server monitor tool.' dist/index.html
+          grep -Fq 'Powered by Komari Monitor.' dist/assets/*.js
+          cmp src/assets/SiteLogo.png dist/assets/SiteLogo-*.png
+          file="AnimalIsland-${{ steps.meta.outputs.version }}.zip"
+          zip -qr "$file" komari-theme.json preview.png dist LICENSE NOTICE.md
+          unzip -tq "$file"
+          sha256sum "$file" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: theme
+          path: AnimalIsland-*.zip
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: theme
+      - name: Publish verified theme ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          file="AnimalIsland-$VERSION.zip"
+          title="AnimalIsland $tag · 节点延迟与 Logo 更新"
+          releases=$(gh api "repos/$GH_REPO/releases?per_page=100")
+          if jq -e --arg tag "$tag" 'any(.[]; .tag_name == $tag and (.draft | not))' <<< "$releases" >/dev/null; then
+            echo "$tag already published, keeping existing assets"
+            exit 0
+          fi
+          draft=$(jq -r --arg tag "$tag" --arg title "$title" '.[] | select(.draft and (.tag_name == $tag or .name == $title)) | .id' <<< "$releases")
+          if [[ -n "$draft" ]]; then
+            gh api -X PATCH "repos/$GH_REPO/releases/$draft" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -F draft=true --silent
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --title "AnimalIsland $tag" --generate-notes
+          fi
+          gh release upload "$tag" "$file" --clobber
+          gh release download "$tag" -p "$file" -D verify
+          cmp "$file" "verify/$file"
+          gh release edit "$tag" --draft=false
