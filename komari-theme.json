@@ -30,7 +30,7 @@
         "key": "brand_logo_url",
         "name": { "zh-CN": "左上角 Logo 地址", "en": "Header logo URL" },
         "type": "string",
-        "default": "",
+        "default": "https://raw.githubusercontent.com/imbigbomb/komari-animal-island/main/src/assets/SiteLogo.png",
         "help": { "zh-CN": "支持 PNG、SVG 等图片地址或图片 Data URL。留空或加载失败时使用内置 SiteLogo。", "en": "Use an image URL or data URL (PNG, SVG, etc.). Defaults to the bundled logo on empty input or load failure." }
       },
       {
