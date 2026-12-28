@@ -16,9 +16,9 @@ Developed by **OpenAI Codex**
 - Configurable data refresh interval, defaulting to 3 seconds
 - Sorting by name, CPU, memory, or network speed, with offline nodes placed last by default
 - Region filtering, server search, light/dark appearance, and managed theme settings
-- Single-line latency and task-name-matched three-network latency
+- Single-line latency and per-node latency with optional task ordering
 - Billing cycle, renewal date, remaining value, and Animal Island UI Wallet display
-- Custom title, subtitle, and PNG logo
+- Custom title, subtitle, and remote PNG/SVG logo with bundled fallback
 - ICP and public security filing information in the footer
 - Animal Island UI forms, buttons, tags, selects, progress bars, Wallet, Loading, cursor, BackTop, and other components
 

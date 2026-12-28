@@ -2,7 +2,7 @@
   "name": "Komari Animal Island",
   "short": "AnimalIsland",
   "description": "使用 Animal Island UI 构建的温暖游戏风简单的 Komari 监控主题。",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "author": "JeraldMaster",
   "url": "https://github.com/imbigbomb/komari-animal-island",
   "preview": "preview.png",
@@ -28,10 +28,10 @@
       },
       {
         "key": "brand_logo_url",
-        "name": { "zh-CN": "左上角 PNG Logo 地址", "en": "Header PNG logo URL" },
+        "name": { "zh-CN": "左上角 Logo 地址", "en": "Header logo URL" },
         "type": "string",
-        "default": "https://wsrv.nl/?url=https%3A%2F%2Fi.mij.rip%2F2026%2F08%2F18%2F3b1499d288d87344ca7a7a0de8c1434d.png",
-        "help": { "zh-CN": "填写 PNG 图片 URL 或 PNG Data URL；留空时使用默认狸克 Logo", "en": "Enter a PNG URL or PNG data URL; leave empty for the default logo" }
+        "default": "",
+        "help": { "zh-CN": "支持 PNG、SVG 等图片地址或图片 Data URL。留空或加载失败时使用内置 SiteLogo。", "en": "Use an image URL or data URL (PNG, SVG, etc.). Defaults to the bundled logo on empty input or load failure." }
       },
       {
         "key": "show_dashboard",
@@ -81,7 +81,7 @@
         "name": { "zh-CN": "三网延迟顺序", "en": "Network latency order" },
         "type": "string",
         "default": "",
-        "help": { "zh-CN": "使用英文或中文逗号分隔，例如：上海电信,上海联通,上海移动。名称必须和延迟检测中的任务名完全一致；不匹配的任务不会显示。", "en": "Separate names with commas. Names must exactly match latency task names; unmatched tasks are hidden." }
+        "help": { "zh-CN": "用中英文逗号分隔优先显示的任务名。每台机器只显示自己的任务，其余任务按后台顺序追加。留空显示全部已分配任务。", "en": "Comma-separated priority names. Other assigned tasks follow in server order. Leave blank for server order." }
       },
       {
         "key": "show_footer",

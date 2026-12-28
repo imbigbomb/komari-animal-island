@@ -6,6 +6,7 @@ import {
 } from 'animal-island-ui';
 import item351 from 'animal-island-ui/items/item-351.png';
 import item477 from 'animal-island-ui/items/item-477.png';
+import siteLogo from './assets/SiteLogo.png';
 import policeBadge from './assets/police-badge.png';
 import { connectLive, loadInitialData, loadNetworkLatencies, loadPingLatencies } from './api';
 import type { NetworkLatency } from './api';
@@ -98,6 +99,14 @@ const formatUptime = (seconds = 0) => {
   return `${days}天 ${hours}时 ${minutes}分`;
 };
 
+function NetworkTag({ item }: { item: NetworkLatency }) {
+  const { name, latency } = item;
+  const color = latency == null ? 'brown' : latency <= 0 ? 'app-red' : latencyColor(latency);
+  return <Tag size="small" color={color} variant="soft">
+    {name} {latency == null ? '—' : latency < 0 ? '超时' : latency + ' ms'}
+  </Tag>;
+}
+
 function Metric({ label, used, total }: { label: string; used?: number; total?: number }) {
   const value = percent(used, total);
   const displayValue = label === 'CPU'
@@ -139,7 +148,7 @@ function NodeCard({ node, live, online, latency, networkLatencies = [], showLate
       <div className={`network-grid ${networkLatencies.length ? 'has-network-latency' : ''}`}>
         <div><strong>实时网络</strong><span>下载 {formatSpeed(live?.network?.down)}</span><span>上传 {formatSpeed(live?.network?.up)}</span></div>
         <div><strong>总流量</strong><span>接收 {formatBytes(live?.network?.totalDown)}</span><span>发送 {formatBytes(live?.network?.totalUp)}</span></div>
-        {networkLatencies.length > 0 && <div className="network-latency-panel"><strong>三网延迟</strong>{networkLatencies.map((item) => <Tag key={item.taskId} size="small" color={item.latency == null ? 'brown' : latencyColor(item.latency)} variant="soft">{item.name} {item.latency == null ? '—' : item.latency} ms</Tag>)}</div>}
+        {networkLatencies.length > 0 && <div className="network-latency-panel"><strong>网络延迟</strong>{networkLatencies.map((item) => <NetworkTag key={item.taskId} item={item} />)}</div>}
       </div>
       <Button type="dashed" size="small" block icon={<Icon name="icon-map" size={18} />} onClick={onDetails}>
         查看详情
@@ -161,7 +170,7 @@ function NodeListRow({ node, live, online, networkLatencies = [], onDetails }: {
       <div className="row-stat"><span>内存</span><strong>{formatPercent(percent(live?.ram?.used, live?.ram?.total || node.mem_total))}</strong></div>
       <div className="row-stat"><span>硬盘</span><strong>{formatPercent(percent(live?.disk?.used, live?.disk?.total || node.disk_total))}</strong></div>
       <div className="row-stat row-network"><span>网络</span><strong>↓ {formatSpeed(live?.network?.down)} / ↑ {formatSpeed(live?.network?.up)}</strong></div>
-      {networkLatencies.length > 0 && <div className="row-network-latency"><span>三网延迟</span><div>{networkLatencies.map((item) => <Tag key={item.taskId} size="small" color={item.latency == null ? 'brown' : latencyColor(item.latency)} variant="soft">{item.name} {item.latency == null ? '—' : item.latency} ms</Tag>)}</div></div>}
+      {networkLatencies.length > 0 && <div className="row-network-latency"><span>网络延迟</span><div>{networkLatencies.map((item) => <NetworkTag key={item.taskId} item={item} />)}</div></div>}
       <Tag size="small" color={online ? 'app-green' : 'brown'}>{online ? '在线' : '离线'}</Tag>
       <Button type="dashed" size="small" icon={<Icon name="icon-map" size={18} />} onClick={onDetails}>详情</Button>
     </Card>
@@ -248,7 +257,7 @@ export default function App() {
   }, [nodes, demo, showLatency]);
 
   useEffect(() => {
-    if (!showNetworkLatency || !networkLatencyNames.length || !nodes.length || demo) {
+    if (!showNetworkLatency || !nodes.length || demo) {
       setNetworkLatencies({});
       return;
     }
@@ -260,7 +269,7 @@ export default function App() {
     void refresh();
     const timer = window.setInterval(refresh, 15000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [nodes, demo, showNetworkLatency, networkLatencyNames.join('\u0000')]);
+  }, [nodes, demo, showNetworkLatency, networkLatencyNames]);
 
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance;
@@ -301,8 +310,12 @@ export default function App() {
   const theme = settings.theme_settings ?? {};
   const brandTitle = theme.brand_title?.trim() || '机机森友会';
   const brandSubtitle = theme.brand_subtitle?.trim() || '集合啦！';
-  const brandLogo = theme.brand_logo_url?.trim() || 'https://wsrv.nl/?url=https%3A%2F%2Fi.mij.rip%2F2026%2F08%2F18%2F3b1499d288d87344ca7a7a0de8c1434d.png';
-  const validBrandLogo = brandLogo && (/^data:image\/png(?:;base64)?,/i.test(brandLogo) || /\.png(?:$|[?#])/i.test(brandLogo));
+  // Older installations may have saved the previous CDN default.
+  const savedLogo = theme.brand_logo_url?.trim();
+  const customLogo = savedLogo === 'https://wsrv.nl/?url=https%3A%2F%2Fi.mij.rip%2F2026%2F08%2F18%2F3b1499d288d87344ca7a7a0de8c1434d.png' ? '' : savedLogo || '';
+  const brandLogo = /^(https?:\/\/|\/|\.{1,2}\/|data:image\/(?:png|svg\+xml|jpeg|webp|gif)[;,])/i.test(customLogo)
+    || /^[^:]+\.(png|svg|webp|jpe?g|gif)(?:[?#].*)?$/i.test(customLogo) ? customLogo : siteLogo;
+
 
   useEffect(() => {
     document.title = brandTitle;
@@ -373,7 +386,9 @@ export default function App() {
       <div className={`km-layout bg-variant-${backgroundVariant}`}>
         <header className="km-navbar">
           <div className="brand">
-            {validBrandLogo ? <img className="brand-logo" src={brandLogo} alt="" /> : <Icon name="icon-helicopter" size={60} bounce />}
+            <img key={brandLogo} className="brand-logo" src={brandLogo} alt="" onError={({ currentTarget }) => {
+              if (currentTarget.getAttribute('src') !== siteLogo) currentTarget.src = siteLogo;
+            }} />
             <div className="brand-copy">
               <div className="brand-tiles" aria-label={brandTitle}>{[...brandTitle].map((char, index) => <Tag key={`${char}-${index}`} size="medium" color={BRAND_COLORS[index % BRAND_COLORS.length]} variant="solid">{char === ' ' ? '\u00a0' : char}</Tag>)}</div>
               <span>{brandSubtitle}</span>

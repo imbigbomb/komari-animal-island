@@ -23,7 +23,7 @@ export async function loadInitialData() {
 
 type PingRecords = {
   records?: Array<{ task_id?: number | string; value?: number; time?: string }>;
-  tasks?: Array<{ id?: number | string; task_id?: number | string; name?: string; avg?: number }>;
+  tasks?: Array<{ id?: number | string; task_id?: number | string; name?: string; avg?: number; total?: number; loss?: number; enabled?: boolean; disabled?: boolean }>;
 };
 
 export type NetworkLatency = { taskId: number; name: string; latency: number | null };
@@ -57,41 +57,44 @@ export async function loadPingLatencies(nodeIds: string[]) {
 }
 
 export async function loadNetworkLatencies(nodeIds: string[], taskNames: string[]) {
-  const normalizedNames = [...new Set(taskNames.map((name) => name.trim()).filter(Boolean))];
-  if (!normalizedNames.length) return {} as Record<string, NetworkLatency[]>;
-  let activeTaskNames: Set<string> | null = null;
-  try {
-    const activeTasks = await request<Array<{ name?: string; enabled?: boolean; disabled?: boolean }>>('/api/task/ping');
-    activeTaskNames = new Set(activeTasks
-      .filter((task) => task.enabled !== false && task.disabled !== true)
-      .map((task) => task.name?.trim())
-      .filter((name): name is string => Boolean(name)));
-  } catch {
-    // 旧版或未公开任务端点时，使用记录接口返回的任务列表。
-  }
+  const order = new Map([...new Set(taskNames.map(name => name.trim()).filter(Boolean))]
+    .map((name, index) => [name, index]));
+  const rank = (item: NetworkLatency) => order.get(item.name) ?? order.size;
 
   const entries = await Promise.all(nodeIds.map(async (uuid) => {
     try {
       const data = await request<PingRecords>(`/api/records/ping?uuid=${encodeURIComponent(uuid)}&hours=1`);
-      const tasks = data.tasks || [];
-      const records = data.records || [];
-      const values = normalizedNames.flatMap<NetworkLatency>((configuredName) => {
-        if (activeTaskNames && !activeTaskNames.has(configuredName)) return [];
-        const task = tasks.find((candidate) => candidate.name?.trim() === configuredName);
-        if (!task) return [];
-        const taskId = Number(task.id ?? task.task_id);
-        if (!Number.isFinite(taskId) || taskId <= 0) return [];
-        const taskAverage = typeof task.avg === 'number' ? task.avg : Number.NaN;
-        if (Number.isFinite(taskAverage) && taskAverage >= 0) {
-          return [{ taskId, name: configuredName, latency: Math.round(taskAverage) }];
+      const stats = new Map<number, { time: number; latest: number; sum: number; count: number }>();
+      for (const record of data.records ?? []) {
+        const id = Number(record.task_id);
+        const value = record.value;
+        if (value == null || !Number.isFinite(value)) continue;
+        const time = Date.parse(record.time ?? '') || 0;
+        const stat = stats.get(id) ?? { time, latest: value, sum: 0, count: 0 };
+        if (time >= stat.time) {
+          stat.time = time;
+          stat.latest = value;
         }
-        const samples = records
-          .filter((record) => Number(record.task_id) === taskId)
-          .map((record) => Number(record.value))
-          .filter((value) => Number.isFinite(value) && value >= 0);
-        if (!samples.length) return [{ taskId, name: configuredName, latency: null }];
-        return [{ taskId, name: configuredName, latency: Math.round(samples.reduce((sum, value) => sum + value, 0) / samples.length) }];
-      });
+        if (value > 0) {
+          stat.sum += value;
+          stat.count++;
+        }
+        stats.set(id, stat);
+      }
+      // Komari filters tasks by uuid. The configured names only affect ordering.
+      const values = (data.tasks ?? []).flatMap<NetworkLatency>((task) => {
+        const taskId = Number(task.id ?? task.task_id);
+        const name = task.name?.trim();
+        if (!name || !Number.isFinite(taskId) || taskId <= 0 || task.disabled || task.enabled === false) return [];
+        const stat = stats.get(taskId);
+        let latency: number | null = null;
+        if (stat && stat.latest <= 0) latency = stat.latest;
+        else if (!stat && task.total === 0) latency = null;
+        else if (!stat && task.loss === 100) latency = -1;
+        else if (typeof task.avg === 'number' && Number.isFinite(task.avg)) latency = Math.round(task.avg);
+        else if (stat?.count) latency = Math.round(stat.sum / stat.count);
+        return [{ taskId, name, latency }];
+      }).sort((a, b) => rank(a) - rank(b));
       return [uuid, values] as const;
     } catch {
       return [uuid, []] as const;
